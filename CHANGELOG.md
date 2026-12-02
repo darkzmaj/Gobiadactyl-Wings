@@ -1,5 +1,65 @@
 # Changelog
 
+## v1.13.6-gobia.2 (2026-12-01)
+### Added
+* `GET /api/system?v=2` reports the size and usage of the filesystem holding server data (`system.disk_total_bytes`, `system.disk_used_bytes`), so the panel's admin overview shows a node's real storage next to what is allocated. Omitted when the disk cannot be read.
+
+### Tested
+`go vet` clean, all Go tests pass on Linux (new `system.DiskUsage` test). Includes everything in 1.13.6-gobia.1.
+
+## v1.13.6-gobia.1 (2026-12-01)
+### Security
+* Upstream v1.13.6 merged (security release; details under embargo until mid-December): fixes in the properties parser, archives, file access, tokens, request logging and transfers, with upstream's new tests. Every Gobia change is kept.
+
+### Tested
+`go vet` clean and all Go tests pass on Linux (golang 1.27.4). Includes everything in 1.13.5-gobia.4.
+
+## v1.13.5-gobia.4 (2026-11-22)
+### Changed
+* Quiet console (default): routine start-up noise no longer reaches server consoles: the image entrypoint's `container@pterodactyl~ <startup command>` echo, the `java -version` block, `Picked up JDK_JAVA_OPTIONS/JAVA_TOOL_OPTIONS/_JAVA_OPTIONS` notes, image pull layer progress, digests and "Image is up to date", and Wings' routine "Checking server disk space usage", "Updating process configuration files" and "Ensuring file permissions" lines. A real image download is announced once and its end reported; pull errors, disk refusals, crashes, install output and all server output still show. Live output and the console history (`send logs`) are filtered the same way; the server-start detection still sees every line.
+* Nothing is lost: the container's Docker log (`docker logs <server uuid>`) keeps every line, hidden Wings lines go to the Wings debug log, a server with the variable `GOBIA_VERBOSE_CONSOLE=1` shows everything (its startup echo then reads `container@gobia~`), and `console_quiet: false` turns the filter off for a whole node.
+
+### Fixed
+* Disk check: a refusal from a cached usage recounts the disk first (at most every 5 s), so a stale high value no longer blocks a start until Wings restarts; the start refusal prints usage and limit.
+
+## v1.13.5-gobia.3 (2026-11-15)
+### Changed
+* Wings' own console lines start with `[Gobia INFO]` in bold bright blue, the colour of the Gobia panel's `panel@gobia~` prompt, instead of `[Pterodactyl Daemon]:` in yellow. Configurable: `console_prefix` (default `[Gobia INFO]`) and `console_prefix_color` (ANSI SGR, default `1;94`; anything other than digits and `;` falls back to the default). The message text is no longer run through colour markup, so `[...]` in a message is printed as is.
+* Pterodactyl branding removed from user-visible output: the diagnostics report header, the CLI description, the user agent sent to the panel (`Gobia Wings/v...`) and to remote downloads. `app_name` defaults to `Gobia` (kept for configuration compatibility, no longer used for the console prefix). The Go module path, API names and Docker labels are unchanged.
+
+## v1.13.5-gobia.2 (2026-11-15)
+### Security (review of 2026-11-14)
+* CRIU snapshots now need `docker.snapshot.accept_host_root_risk: true` in addition to `enabled: true`; both default to false. Only for servers nobody but the node administrator can edit.
+* C1: the snapshot builder no longer evaluates the startup command as root; it is expanded inside the unprivileged, seccomp-filtered server process.
+* H1: the snapshot copy's `.tmp` is removed and recreated without following symlinks (no chown of host directories).
+* H2: the dumped image directory must contain only directories and regular files; nothing is followed when it is sealed.
+* M1: a build refuses to run the JVM without its seccomp filter (e.g. on arm64) instead of continuing unfiltered.
+* L1: the restore supervisor follows the server log as the server uid, not as root.
+* L2: pre-build checks open server files without following symlinks; a symlinked `server.properties` refuses the build.
+* L3: restore markers carry a per-start nonce, so the server's own output cannot fake them.
+* L4: releases carry `SHA256SUMS` signed with the Gobia release key; the inherited dispatch to Pterodactyl's release CDN is removed.
+* I1: the snapshot overlay is detached before a server is deleted or reinstalled.
+
+## v1.13.5-gobia.1 (2026-11-14)
+### Security
+* Upstream v1.13.5 merged.
+* `github.com/andybalholm/brotli` 1.2.7 (GO-2026-6888), `github.com/klauspost/compress` 1.20.2 (GO-2026-6865), Go 1.27.4 (GO-2026-6859 net/http, GO-2026-6809 crypto/x509). Remaining govulncheck findings: GO-2026-4887 and GO-2026-4883 in `docker/docker` (daemon side, no fix released; keep Docker Engine current).
+### Changed
+* `docker.image_pull_policy` defaults to `periodic` and `docker.reuse_containers` to `true` (13 to 15% faster start to joinable than stock v1.13.5).
+* The periodic pull policy uses the engine's last tag time of an image after a Wings restart, so restarting or updating Wings no longer forces a registry pull on the next start.
+
+## Gobia Wings CRIU hardening (experimental; the feature remains disabled by default)
+### Added
+* `docker.snapshot.builder_dump: host` (opt-in): criu runs from Wings inside the builder's namespaces; the builder container keeps Docker's default seccomp profile and only `SETPCAP/SETUID/SETGID`.
+* Secret hygiene scan before builds (`secret_policy: warn|refuse`, `secret_allowlist`); results in the snapshot metadata (values never recorded).
+* Per-file SHA-256 manifest of the CRIU image; `image_verification: quick|full`; `GET .../snapshots?verify=1` hashes the full image.
+* Per-restore `instance.json` (fresh restore id and 256-bit seed).
+* Page-cache prewarm of the newest snapshot (`prewarm_interval_minutes`).
+### Changed
+* Builder and restore containers use `CapDrop: ALL` plus an allow-list; the builder no longer gets `NET_ADMIN`/`SYS_TIME`; the builder joins an internal (no egress) network; the image directory is root-only during the build.
+* `max_parallel_restores` defaults to automatic (`NumCPU/2`, 1..4) instead of 4.
+* Builds with a JVM uid of 0 are refused (restores already were).
+
 ## v1.12.3
 ### Fixed
 * Support properly restricting configuration in egg templating

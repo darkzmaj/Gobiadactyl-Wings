@@ -15,6 +15,7 @@ import (
 	"github.com/pterodactyl/wings/router/tokens"
 	"github.com/pterodactyl/wings/server"
 	"github.com/pterodactyl/wings/server/transfer"
+	"github.com/pterodactyl/wings/snapshot"
 )
 
 // Returns a single server from the collection of servers.
@@ -56,6 +57,7 @@ func postServerPower(c *gin.Context) {
 	var data struct {
 		Action      server.PowerAction `json:"action"`
 		WaitSeconds int                `json:"wait_seconds"`
+		Restore     string             `json:"restore"` // snapshot mode for this start: "", "auto", "force" or "never"
 	}
 
 	if err := c.BindJSON(&data); err != nil {
@@ -67,6 +69,13 @@ func postServerPower(c *gin.Context) {
 			"error": "The power action provided was not valid, should be one of \"stop\", \"start\", \"restart\", \"kill\"",
 		})
 		return
+	}
+
+	if data.Restore != "" {
+		if err := s.SetRestoreMode(data.Restore); err != nil {
+			c.AbortWithStatusJSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
+			return
+		}
 	}
 
 	// Because we route all of the actual bootup process to a separate thread we need to
@@ -231,6 +240,7 @@ func deleteServer(c *gin.Context) {
 		fs := s.Filesystem()
 		p := fs.Path()
 		_ = fs.UnixFS().Close()
+		_ = snapshot.UnmountRun(p) // a restored server's directory is an overlay view: detach it so the real files are removed
 		if err := os.RemoveAll(p); err != nil {
 			log.WithFields(log.Fields{"path": p, "error": err}).Warn("failed to remove server files during deletion process")
 		}

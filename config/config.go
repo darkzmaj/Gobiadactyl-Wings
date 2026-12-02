@@ -347,7 +347,19 @@ type Configuration struct {
 	// if the debug flag is passed through the command line arguments.
 	Debug bool
 
-	AppName string `default:"Pterodactyl" json:"app_name" yaml:"app_name"`
+	// AppName is kept for configuration compatibility; the console prefix below replaced "[<app_name> Daemon]".
+	AppName string `default:"Gobia" json:"app_name" yaml:"app_name"`
+
+	// ConsolePrefix starts every line Wings itself writes to a server console (status lines such as "Checking server disk
+	// space usage..."). ConsolePrefixColor is its ANSI SGR code; the default "1;94" is bold bright blue, the colour of the
+	// Gobia panel's "panel@gobia~" prompt (#4da3ff in the Gobia console theme). Only digits and ";" are accepted.
+	ConsolePrefix      string `default:"[Gobia INFO]" json:"console_prefix" yaml:"console_prefix"`
+	ConsolePrefixColor string `default:"1;94" json:"console_prefix_color" yaml:"console_prefix_color"`
+
+	// ConsoleQuiet hides routine start-up noise from server consoles (startup command echo, java -version, JVM option
+	// notes, image pull progress, routine Wings status lines). The container's Docker log keeps every line, and a server
+	// whose GOBIA_VERBOSE_CONSOLE variable is 1 shows everything.
+	ConsoleQuiet bool `default:"true" json:"console_quiet" yaml:"console_quiet"`
 
 	// A unique identifier for this node in the Panel.
 	Uuid string

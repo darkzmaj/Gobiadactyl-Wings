@@ -25,6 +25,11 @@ func getSystemInformation(c *gin.Context) {
 	}
 
 	if c.Query("v") == "2" {
+		if total, used, err := system.DiskUsage(config.Get().System.Data); err == nil {
+			i.System.DiskTotalBytes, i.System.DiskUsedBytes = total, used
+		} else {
+			log.WithField("error", err).Debug("could not read the data disk size")
+		}
 		c.JSON(http.StatusOK, i)
 		return
 	}

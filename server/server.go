@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"emperror.dev/errors"
 	"github.com/apex/log"
@@ -35,6 +36,11 @@ type Server struct {
 
 	emitterLock sync.Mutex
 	powerLock   *system.Locker
+
+	// quiet caches QuietConsole (0 unknown, 1 quiet, 2 verbose); it is read again on every start.
+	quiet atomic.Int32
+	// pullAnnounced is set once the quiet console has announced a real image download.
+	pullAnnounced atomic.Bool
 
 	// Maintains the configuration for the server. This is the data that gets returned by the Panel
 	// such as build settings and container images.

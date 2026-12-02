@@ -191,28 +191,40 @@ func (s *Server) onBeforeStart() error {
 	if s.DiskSpace() <= 0 {
 		s.Filesystem().HasSpaceAvailable(true)
 	} else {
-		s.PublishConsoleOutputFromDaemon("Checking server disk space usage, this could take a few seconds...")
+		s.publishRoutine("Checking server disk space usage, this could take a few seconds...")
 		if err := s.Filesystem().HasSpaceErr(false); err != nil {
+			s.PublishConsoleOutputFromDaemon(fmt.Sprintf("Not enough disk space: %d MiB used of %d MiB.",
+				s.Filesystem().CachedUsage()>>20, s.Filesystem().MaxDisk()>>20))
 			return err
 		}
 	}
 
-	// Update the configuration files defined for the server before beginning the boot process.
-	// This process executes a bunch of parallel updates, so we just block until that process
-	// is complete. Any errors as a result of this will just be bubbled out in the logger,
-	// we don't need to actively do anything about it at this point, worse comes to worst the
-	// server starts in a weird state and the user can manually adjust.
-	s.PublishConsoleOutputFromDaemon("Updating process configuration files...")
-	s.Log().Debug("updating server configuration files...")
-	s.UpdateConfigurationFiles()
-	s.Log().Debug("updated server configuration files")
+	restoring, err := s.prepareRestore(s.Context())
+	if err != nil {
+		return err
+	}
+	if restoring {
+		// A restored server never re-reads its configuration, and touching its files would break the snapshot view
+		// (a chown copies every file up into the overlay's upper layer and changes its inode number).
+		s.Log().Info("snapshot: skipping config file update and permission walk for a restore")
+	} else {
+		// Update the configuration files defined for the server before beginning the boot process.
+		// This process executes a bunch of parallel updates, so we just block until that process
+		// is complete. Any errors as a result of this will just be bubbled out in the logger,
+		// we don't need to actively do anything about it at this point, worse comes to worst the
+		// server starts in a weird state and the user can manually adjust.
+		s.publishRoutine("Updating process configuration files...")
+		s.Log().Debug("updating server configuration files...")
+		s.UpdateConfigurationFiles()
+		s.Log().Debug("updated server configuration files")
 
-	if config.Get().System.CheckPermissionsOnBoot {
-		s.PublishConsoleOutputFromDaemon("Ensuring file permissions are set correctly, this could take a few seconds...")
-		// Ensure all the server file permissions are set correctly before booting the process.
-		s.Log().Debug("chowning server root directory...")
-		if err := s.Filesystem().Chown("/"); err != nil {
-			return errors.WithMessage(err, "failed to chown root server directory during pre-boot process")
+		if config.Get().System.CheckPermissionsOnBoot {
+			s.publishRoutine("Ensuring file permissions are set correctly, this could take a few seconds...")
+			// Ensure all the server file permissions are set correctly before booting the process.
+			s.Log().Debug("chowning server root directory...")
+			if err := s.Filesystem().Chown("/"); err != nil {
+				return errors.WithMessage(err, "failed to chown root server directory during pre-boot process")
+			}
 		}
 	}
 

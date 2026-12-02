@@ -1,32 +1,45 @@
 package server
 
 import (
-	"fmt"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
-
-	"github.com/mitchellh/colorstring"
 
 	"github.com/pterodactyl/wings/config"
 	"github.com/pterodactyl/wings/system"
 )
 
-// appName is a local cache variable to avoid having to make expensive copies of
-// the configuration every time we need to send output along to the websocket for
-// a server.
-var appName string
-var appNameSync sync.Once
+// consolePrefix is the coloured prefix of Wings' own console lines, built once from the configuration so no line has to
+// copy the configuration.
+var consolePrefix string
+var consolePrefixSync sync.Once
+
+// sgrCode accepts an ANSI SGR parameter list ("1;94") and nothing else, so the configured colour cannot inject other escapes.
+var sgrCode = regexp.MustCompile(`^[0-9]{1,3}(;[0-9]{1,3}){0,4}$`)
+
+// daemonPrefix renders the console prefix: the configured text (control characters removed) in the configured colour.
+func daemonPrefix(text, color string) string {
+	text = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, text)
+	if !sgrCode.MatchString(color) {
+		color = "1;94"
+	}
+	return "\x1b[" + color + "m" + text + "\x1b[0m"
+}
 
 // PublishConsoleOutputFromDaemon sends output to the server console formatted
 // to appear correctly as being sent from Wings.
 func (s *Server) PublishConsoleOutputFromDaemon(data string) {
-	appNameSync.Do(func() {
-		appName = config.Get().AppName
+	consolePrefixSync.Do(func() {
+		c := config.Get()
+		consolePrefix = daemonPrefix(c.ConsolePrefix, c.ConsolePrefixColor)
 	})
-	s.Events().Publish(
-		ConsoleOutputEvent,
-		colorstring.Color(fmt.Sprintf("[yellow][bold][%s Daemon]:[default] %s", appName, data)),
-	)
+	s.Events().Publish(ConsoleOutputEvent, consolePrefix+" "+data)
 }
 
 // Throttler returns the throttler instance for the server or creates a new one.

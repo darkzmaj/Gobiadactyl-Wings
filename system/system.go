@@ -47,12 +47,15 @@ type DockerRunc struct {
 }
 
 type System struct {
-	Architecture  string `json:"architecture"`
-	CPUThreads    int    `json:"cpu_threads"`
-	MemoryBytes   int64  `json:"memory_bytes"`
-	KernelVersion string `json:"kernel_version"`
-	OS            string `json:"os"`
-	OSType        string `json:"os_type"`
+	Architecture string `json:"architecture"`
+	CPUThreads   int    `json:"cpu_threads"`
+	MemoryBytes  int64  `json:"memory_bytes"`
+	// Gobia: the filesystem holding server data (system.data), filled in by the router; absent when unknown.
+	DiskTotalBytes int64  `json:"disk_total_bytes,omitempty"`
+	DiskUsedBytes  int64  `json:"disk_used_bytes,omitempty"`
+	KernelVersion  string `json:"kernel_version"`
+	OS             string `json:"os"`
+	OSType         string `json:"os_type"`
 }
 
 func GetSystemInformation() (*Information, error) {

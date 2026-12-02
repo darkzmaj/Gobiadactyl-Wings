@@ -67,6 +67,7 @@ func (fs *Filesystem) HasSpaceErr(allowStaleValue bool) error {
 // This operation will potentially block unless allowStaleValue is set to true. See the
 // documentation on DiskUsage for how this affects the call.
 func (fs *Filesystem) HasSpaceAvailable(allowStaleValue bool) bool {
+	before := fs.lastLookupTime.Get()
 	size, err := fs.DiskUsage(allowStaleValue)
 	if err != nil {
 		log.WithField("root", fs.Path()).WithField("error", err).Warn("failed to determine root fs directory size")
@@ -80,8 +81,33 @@ func (fs *Filesystem) HasSpaceAvailable(allowStaleValue bool) bool {
 	if fs.MaxDisk() == 0 {
 		return true
 	}
+	if size <= fs.MaxDisk() {
+		return true
+	}
 
+	// Gobia: a refusal based on a cached value may be stale (files removed outside Wings, by the server's own process
+	// or from a shell), and only Wings restarting used to correct it. Count again before refusing a caller that needs
+	// an accurate answer, at most once per diskRecountInterval so a server really over its limit cannot cause a walk
+	// per request.
+	if !allowStaleValue && fs.diskCheckInterval != 0 && fs.lastLookupTime.Get().Equal(before) && time.Since(before) >= diskRecountInterval {
+		if size, err = fs.recountDiskUsage(); err != nil {
+			log.WithField("root", fs.Path()).WithField("error", err).Warn("failed to recount root fs directory size")
+		}
+	}
 	return size <= fs.MaxDisk()
+}
+
+// diskRecountInterval is the minimum time between a cached lookup and a recount forced by a refusal.
+const diskRecountInterval = 5 * time.Second
+
+// recountDiskUsage walks the disk again unless another walk finished within diskRecountInterval.
+func (fs *Filesystem) recountDiskUsage() (int64, error) {
+	fs.lookupMu.Lock()
+	defer fs.lookupMu.Unlock()
+	if time.Since(fs.lastLookupTime.Get()) < diskRecountInterval {
+		return fs.unixFS.Usage(), nil
+	}
+	return fs.walkDiskUsage()
 }
 
 // Returns the cached value for the amount of disk space used by the filesystem. Do not rely on this

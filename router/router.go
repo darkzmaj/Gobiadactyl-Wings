@@ -118,6 +118,9 @@ func Configure(m *wserver.Manager, client remote.Client) *gin.Engine {
 
 		server.GET("/logs", getServerLogs)
 		server.POST("/power", postServerPower)
+		server.GET("/snapshots", getServerSnapshots)
+		server.POST("/snapshots", postServerSnapshot)
+		server.DELETE("/snapshots/:snapshot", deleteServerSnapshot)
 		server.POST("/commands", postServerCommands)
 		server.POST("/install", postServerInstall)
 		server.POST("/reinstall", postServerReinstall)

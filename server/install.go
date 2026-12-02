@@ -23,6 +23,7 @@ import (
 	"github.com/pterodactyl/wings/environment"
 	"github.com/pterodactyl/wings/environment/docker"
 	"github.com/pterodactyl/wings/remote"
+	"github.com/pterodactyl/wings/snapshot"
 	"github.com/pterodactyl/wings/system"
 )
 
@@ -87,6 +88,8 @@ func (s *Server) Reinstall() error {
 		}
 	}
 
+	// A restored server's directory is an overlay view whose writes are discarded at the next restore: reinstall into the real files.
+	_ = snapshot.UnmountRun(s.Filesystem().Path())
 	s.Log().Info("syncing server state with remote source before executing re-installation process")
 	if err := s.Sync(); err != nil {
 		return errors.WrapIf(err, "install: failed to sync server state with Panel")

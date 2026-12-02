@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 398" width="760" height="398" font-family="-apple-system,Segoe UI,Helvetica,Arial,sans-serif" role="img" aria-labelledby="t d">
+<title id="t">Time from start to a joinable Minecraft server</title>
+<desc id="d">Median of 5 runs per scenario. Gobia Wings 1.13.6-gobia.2 is 16 to 21 percent faster than stock Wings v1.13.6 in every scenario.</desc>
+<text x="210" y="22" font-size="15" font-weight="600" fill="#8b949e">Start to joinable server, seconds (lower is better)</text>
+<rect x="210" y="34" width="12" height="12" rx="2" fill="#8b949e"/><text x="228" y="44" font-size="12" fill="#8b949e">Stock Wings v1.13.6</text>
+<rect x="370" y="34" width="12" height="12" rx="2" fill="#2f81f7"/><text x="388" y="44" font-size="12" fill="#8b949e">Gobia Wings 1.13.6-gobia.2</text>
+<line x1="210.0" y1="58" x2="210.0" y2="352" stroke="#8b949e" stroke-opacity=".25"/>
+<text x="210.0" y="370" font-size="11" fill="#8b949e" text-anchor="middle">0 s</text>
+<line x1="325.0" y1="58" x2="325.0" y2="352" stroke="#8b949e" stroke-opacity=".25"/>
+<text x="325.0" y="370" font-size="11" fill="#8b949e" text-anchor="middle">2 s</text>
+<line x1="440.0" y1="58" x2="440.0" y2="352" stroke="#8b949e" stroke-opacity=".25"/>
+<text x="440.0" y="370" font-size="11" fill="#8b949e" text-anchor="middle">4 s</text>
+<line x1="555.0" y1="58" x2="555.0" y2="352" stroke="#8b949e" stroke-opacity=".25"/>
+<text x="555.0" y="370" font-size="11" fill="#8b949e" text-anchor="middle">6 s</text>
+<line x1="670.0" y1="58" x2="670.0" y2="352" stroke="#8b949e" stroke-opacity=".25"/>
+<text x="670.0" y="370" font-size="11" fill="#8b949e" text-anchor="middle">8 s</text>
+<text x="198" y="99.0" font-size="13" fill="#8b949e" text-anchor="end">Restart from stopped</text>
+<rect x="210" y="72" width="376.0" height="20" rx="3" fill="#8b949e"/>
+<path d="M583.2 82.0H601.0M583.2 77.0V87.0M601.0 77.0V87.0" stroke="#8b949e" stroke-width="1.5" fill="none"/>
+<text x="609.0" y="86.0" font-size="12" font-weight="400" fill="#8b949e">6.54 s</text>
+<rect x="210" y="98" width="308.8" height="20" rx="3" fill="#2f81f7"/>
+<path d="M509.6 108.0H539.5M509.6 103.0V113.0M539.5 103.0V113.0" stroke="#8b949e" stroke-width="1.5" fill="none"/>
+<text x="547.5" y="112.0" font-size="12" font-weight="600" fill="#2f81f7">5.37 s  −18%</text>
+<text x="198" y="171.0" font-size="13" fill="#8b949e" text-anchor="end">Start after a crash</text>
+<rect x="210" y="144" width="376.0" height="20" rx="3" fill="#8b949e"/>
+<path d="M577.4 154.0H603.3M577.4 149.0V159.0M603.3 149.0V159.0" stroke="#8b949e" stroke-width="1.5" fill="none"/>
+<text x="611.3" y="158.0" font-size="12" font-weight="400" fill="#8b949e">6.54 s</text>
+<rect x="210" y="170" width="317.4" height="20" rx="3" fill="#2f81f7"/>
+<path d="M512.5 180.0H533.7M512.5 175.0V185.0M533.7 175.0V185.0" stroke="#8b949e" stroke-width="1.5" fill="none"/>
+<text x="541.7" y="184.0" font-size="12" font-weight="600" fill="#2f81f7">5.52 s  −16%</text>
+<text x="198" y="243.0" font-size="13" fill="#8b949e" text-anchor="end">Start after Wings restarts</text>
+<rect x="210" y="216" width="388.1" height="20" rx="3" fill="#8b949e"/>
+<path d="M577.4 226.0H606.2M577.4 221.0V231.0M606.2 221.0V231.0" stroke="#8b949e" stroke-width="1.5" fill="none"/>
+<text x="614.2" y="230.0" font-size="12" font-weight="400" fill="#8b949e">6.75 s</text>
+<rect x="210" y="242" width="305.9" height="20" rx="3" fill="#2f81f7"/>
+<path d="M512.5 252.0H530.3M512.5 247.0V257.0M530.3 247.0V257.0" stroke="#8b949e" stroke-width="1.5" fill="none"/>
+<text x="538.3" y="256.0" font-size="12" font-weight="600" fill="#2f81f7">5.32 s  −21%</text>
+<text x="198" y="315.0" font-size="13" fill="#8b949e" text-anchor="end">First boot, new container</text>
+<rect x="210" y="288" width="384.7" height="20" rx="3" fill="#8b949e"/>
+<path d="M579.7 298.0H601.0M579.7 293.0V303.0M601.0 293.0V303.0" stroke="#8b949e" stroke-width="1.5" fill="none"/>
+<text x="609.0" y="302.0" font-size="12" font-weight="400" fill="#8b949e">6.69 s</text>
+<rect x="210" y="314" width="320.3" height="20" rx="3" fill="#2f81f7"/>
+<path d="M518.8 324.0H536.0M518.8 319.0V329.0M536.0 319.0V329.0" stroke="#8b949e" stroke-width="1.5" fill="none"/>
+<text x="544.0" y="328.0" font-size="12" font-weight="600" fill="#2f81f7">5.57 s  −17%</text>
+<text x="210" y="390" font-size="11" fill="#8b949e">Bars: median of 5 runs. Whiskers: fastest to slowest run.</text>
+</svg>

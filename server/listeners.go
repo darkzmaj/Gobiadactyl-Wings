@@ -3,6 +3,7 @@ package server
 import (
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -67,7 +68,9 @@ func (s *Server) processConsoleOutputEvent(v []byte) {
 		return
 	}
 
-	s.Sink(system.LogSink).Push(v)
+	if line, ok := consoleLine(v, s.QuietConsole()); ok {
+		s.Sink(system.LogSink).Push(line)
+	}
 }
 
 // StartEventListeners adds all the internal event listeners we want to use for
@@ -115,15 +118,32 @@ func (s *Server) StartEventListeners() {
 							if e.Data == environment.ProcessStartingState {
 								limit.Reset()
 								s.Throttler().Reset()
+								s.refreshQuietConsole()
 							}
 							s.OnStateChange()
 						}
 					case environment.DockerImagePullStatus:
-						s.Events().Publish(InstallOutputEvent, e.Data)
+						// Quiet console: layer progress, digests and "Image is up to date" stay out; a real download is
+						// announced once and its end reported, errors are always shown.
+						status, _ := e.Data.(string)
+						if !s.QuietConsole() {
+							s.Events().Publish(InstallOutputEvent, e.Data)
+						} else if strings.Contains(strings.ToLower(status), "error") {
+							s.PublishConsoleOutputFromDaemon("Image pull: " + strings.TrimSpace(status))
+						} else if strings.HasPrefix(status, "Pulling fs layer") && s.pullAnnounced.CompareAndSwap(false, true) {
+							s.PublishConsoleOutputFromDaemon("Downloading a new container image, this could take a few minutes...")
+						}
 					case environment.DockerImagePullStarted:
-						s.PublishConsoleOutputFromDaemon("Pulling Docker container image, this could take a few minutes to complete...")
+						s.pullAnnounced.Store(false)
+						s.publishRoutine("Pulling Docker container image, this could take a few minutes to complete...")
 					case environment.DockerImagePullCompleted:
-						s.PublishConsoleOutputFromDaemon("Finished pulling Docker container image")
+						if s.QuietConsole() {
+							if s.pullAnnounced.Swap(false) {
+								s.PublishConsoleOutputFromDaemon("Finished downloading the container image")
+							}
+						} else {
+							s.PublishConsoleOutputFromDaemon("Finished pulling Docker container image")
+						}
 					default:
 					}
 				}(v, limit)
@@ -139,6 +159,7 @@ var stripAnsiRegex = regexp.MustCompile("[\u001B\u009B][[\\]()#;?]*(?:(?:(?:[a-z
 // Custom listener for console output events that will check if the given line
 // of output matches one that should mark the server as started or not.
 func (s *Server) onConsoleOutput(data []byte) {
+	s.onRestoreMarker(data)
 	if s.Environment.State() != environment.ProcessStartingState && !s.IsRunning() {
 		return
 	}

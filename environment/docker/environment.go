@@ -58,6 +58,9 @@ type Environment struct {
 	// running, guarded by mu.
 	reattachedAt    time.Time
 	reattachedCount int
+
+	// restorePlan, when set, makes the next container a CRIU restore container (see snapshot.go). Guarded by mu.
+	restorePlan *RestorePlan
 }
 
 // New creates a new base Docker environment. The ID passed through will be the

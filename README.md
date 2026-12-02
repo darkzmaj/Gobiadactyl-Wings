@@ -1,55 +1,84 @@
-<p align="center">
-  <a href="https://pterodactyl.io">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
-      <img alt="Pterodactyl" src=".github/assets/logo-light.svg" height="72">
-    </picture>
-  </a>
-</p>
+# Gobia Wings
 
-![Discord](https://img.shields.io/discord/122900397965705216?label=Discord&logo=Discord&logoColor=white)
-![GitHub Releases](https://img.shields.io/github/downloads/pterodactyl/wings/latest/total)
-[![Go Report Card](https://goreportcard.com/badge/github.com/pterodactyl/wings)](https://goreportcard.com/report/github.com/pterodactyl/wings)
+Gobia Wings is a fork of [Pterodactyl Wings](https://github.com/pterodactyl/wings), the daemon that runs game servers for a
+Pterodactyl-compatible panel. It is built for Minecraft networks that restart servers often: starts are faster, consoles are
+cleaner, and the panel sees the node's real storage. It is the daemon behind [Gobiadactyl Panel](https://github.com/darkzmaj/Gobiadactyl-Panel),
+and it speaks the same API as stock Wings, so a Pterodactyl panel can drive it too.
 
-# Pterodactyl Wings
+Current release: **1.13.6-gobia.2**, based on upstream Wings v1.13.6.
 
-Wings is Pterodactyl's server control plane, built for the rapidly changing gaming industry and designed to be
-highly performant and secure. Wings provides an HTTP API allowing you to interface directly with running server
-instances, fetch server logs, generate backups, and control all aspects of the server lifecycle.
+## What is different
 
-In addition, Wings ships with a built-in SFTP server allowing your system to remain free of Pterodactyl specific
-dependencies, and allowing users to authenticate with the same credentials they would normally use to access the Panel.
+| | Stock Wings | Gobia Wings |
+| --- | --- | --- |
+| Start to joinable server | 6.5 to 6.8 s | **5.3 to 5.6 s (16 to 21% faster)**, see [benchmarks](docs/benchmarks.md) |
+| Image check on every start | pulls from the registry every time | pulls at most once an hour (`image_pull_policy: periodic`) |
+| Container on start | deleted and created again | reused when nothing changed (`reuse_containers`) |
+| Console start-up | entrypoint echo, `java -version`, pull progress, routine status lines | only what matters; everything stays in `docker logs` |
+| Wings' own console lines | `[Pterodactyl Daemon]:` in yellow | `[Gobia INFO]` in blue, configurable |
+| Node storage in `/api/system?v=2` | not reported | disk size and usage of the server data disk |
+| Disk check | a stale usage value can block a start until Wings restarts | recounts before refusing a start |
+| Directory listing while files change | can fail with HTTP 500 | lists what is there |
+| Releases | | signed `SHA256SUMS`, reproducible builds |
 
-## Pterodactyl v2 is coming soon
+The Wings-to-panel API is unchanged. Gobia Wings runs in production with Gobiadactyl Panel; a stock Pterodactyl panel uses the same API but has not been tested against it yet. An experimental CRIU snapshot
+restore exists but is **off by default** and needs two explicit settings; see [docs/CRIU.md](docs/CRIU.md).
 
-Wings is stable and remains the daemon for Pterodactyl: the same Wings is used with the upcoming Panel v2.
+## Install or upgrade
 
-[![Watch: Introducing Pterodactyl v2](.github/assets/v2-video.jpg)](https://www.youtube.com/watch?v=1ER4kv0jVEU)
+Gobia Wings replaces the `wings` binary. Configuration, servers and data stay where they are.
 
-## Sponsors
+```sh
+VERSION=1.13.6-gobia.2
+ARCH=$([ "$(uname -m)" = "x86_64" ] && echo amd64 || echo arm64)
+BASE=https://github.com/darkzmaj/Gobiadactyl-Wings/releases/download/v$VERSION
+cd /tmp
+curl -fLO $BASE/wings_linux_$ARCH -fLO $BASE/SHA256SUMS -fLO $BASE/SHA256SUMS.sig
+sha256sum --check --ignore-missing SHA256SUMS
+install -m 755 wings_linux_$ARCH /usr/local/bin/wings
+systemctl restart wings
+```
 
-I would like to extend my sincere thanks to the following sponsors for helping fund Pterodactyl's development.
-[Interested in becoming a sponsor?](https://github.com/sponsors/pterodactyl)
+To check the signature as well, save the Gobia release key and verify `SHA256SUMS` with OpenSSL 3:
 
-| Company                                                                           | About                                                                                                                                                                                                                                           |
-|-----------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| [**Buildurly**](https://buildurly.com/)                                           | Buildurly is a hardware procurement company. They deliver tailored, enterprise-grade hardware solutions designed around your unique needs. From sourcing to delivery, Buildurly's white-glove service ensures a seamless, worry-free, professional experience.                                                                                                                                          |
-| [**Hosturly**](https://hosturly.com/)                                             | Hosturly is an enterprise hosting provider. They provide cost-effective, high-performance, and reliable services, including VPS, Web, Dedicated, and Colocation.                                                                                |
-| [**indifferent broccoli**](https://indifferentbroccoli.com/)                      | indifferent broccoli is a game server hosting and rental company. With them, you get top-notch computer power for your gaming sessions. They destroy lag, latency, and complexity--letting you focus on the fun stuff.                         |
-| [**Infraly, LLC**](https://infraly.co/)                                           | Infraly is an infrastructure company powering the next generation of online services. Through their brands, Infraly delivers cutting-edge solutions across multiple markets. Their vertically integrated approach provides unmatched performance, scalability, and reliability, giving our customers full control.                                                                                     |
-| [**MineStrator**](https://minestrator.com/)                                       | MineStrator is a game server hosting provider. Looking for the most high-end French hosting company for your Minecraft server? More than 24,000 members on our Discord trust us. Give us a try!                                                |
-| [**Physgun**](https://physgun.com/)                                               | Physgun is a game server hosting provider. Most providers rent rack space and rebrand a panel. At Physgun, they engineer the performance, write the features, and staff the support. Physgun truly is game hosting perfected!                   |
-| [**WISP**](https://wisp.gg/)                                                      | WISP is an industry-leading SaaS platform for game server management, designed for hosting companies, gaming organizations, and enthusiasts. WISP combines modern, intuitive interfaces with powerful tools, making server deployment and administration seamless, scalable, and efficient.     
+```sh
+cat > gobia-release.pem <<'EOF'
+-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAU/2XlTOgdzsn2lebHDxjkh7HFSNqmYLkm+Hj+3MdVJI=
+-----END PUBLIC KEY-----
+EOF
+base64 -d SHA256SUMS.sig > SHA256SUMS.sig.bin
+openssl pkeyutl -verify -pubin -inkey gobia-release.pem -rawin -in SHA256SUMS -sigfile SHA256SUMS.sig.bin
+```
 
-## Documentation
+It prints `Signature Verified Successfully`. The same key (`U/2XlTOgdzsn2lebHDxjkh7HFSNqmYLkm+Hj+3MdVJI=`) signs Gobiadactyl Panel releases.
 
-* [Panel Documentation](https://docs.pterodactyl.io/v1/panel/getting-started)
-* [Wings Documentation](https://docs.pterodactyl.io/v1/wings/)
-* [Community Guides](https://docs.pterodactyl.io/v1/guides/panel-installation/debian)
-* Or, get additional help [via Discord](https://discord.gg/pterodactyl)
+New nodes: install Docker and Wings as in the [Pterodactyl Wings guide](https://pterodactyl.io/wings/1.0/installing.html), then
+replace the binary as above.
 
-## Reporting Issues
+## Configuration
 
-Please use the [pterodactyl/panel](https://github.com/pterodactyl/panel) repository to report any issues or make
-feature requests for Wings. In addition, the [security policy](https://github.com/pterodactyl/panel/security/policy) listed
-within that repository also applies to Wings.
+Everything works with an existing `config.yml`. The Gobia keys and their defaults are in [config.example.yml](config.example.yml).
+To get upstream behaviour back, set:
+
+```yaml
+docker:
+  image_pull_policy: always
+  reuse_containers: false
+console_quiet: false
+```
+
+To go back to stock Wings, put the upstream binary back and restart. Containers are created again on their next start.
+
+## Build from source
+
+```sh
+CGO_ENABLED=0 GOFLAGS=-buildvcs=false go build -trimpath \
+  -ldflags "-s -w -X github.com/pterodactyl/wings/system.Version=1.13.6-gobia.2" -o wings .
+```
+
+With Go 1.27.4 this gives the same bytes as the published binaries.
+
+## Licence
+
+MIT, like upstream. See [LICENSE](LICENSE). Pterodactyl Wings is by Dane Everitt and contributors; Gobia changes are by DarkZmaj.

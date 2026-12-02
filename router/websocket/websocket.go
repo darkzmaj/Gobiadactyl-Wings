@@ -480,7 +480,7 @@ func (h *Handler) HandleInbound(ctx context.Context, m Message) error {
 				return err
 			}
 
-			for _, line := range logs {
+			for _, line := range h.server.ConsoleHistory(logs) {
 				_ = h.SendJson(Message{
 					Event: server.ConsoleOutputEvent,
 					Args:  []string{line},

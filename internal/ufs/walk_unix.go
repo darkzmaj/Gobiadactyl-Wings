@@ -8,6 +8,7 @@ package ufs
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	iofs "io/fs"
 	"os"
@@ -114,15 +115,19 @@ func ReadDirMap[T any](fs *UnixFS, path string, fn func(DirEntry) (T, error)) ([
 		return nil, err
 	}
 
-	out := make([]T, len(entries))
-	for i, e := range entries {
-		idx := i
-		e := e
+	out := make([]T, 0, len(entries))
+	for _, e := range entries {
 		v, err := fn(e)
 		if err != nil {
+			// An entry removed or renamed between the directory read and the stat of that entry is
+			// simply no longer part of the listing; failing the whole request for it made concurrent
+			// file operations in one directory return HTTP 500.
+			if errors.Is(err, iofs.ErrNotExist) {
+				continue
+			}
 			return nil, err
 		}
-		out[idx] = v
+		out = append(out, v)
 	}
 
 	return out, nil

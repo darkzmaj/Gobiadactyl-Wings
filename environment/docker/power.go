@@ -11,6 +11,7 @@ import (
 	cerrdefs "github.com/containerd/errdefs"
 	"github.com/docker/docker/api/types/container"
 
+	"github.com/pterodactyl/wings/config"
 	"github.com/pterodactyl/wings/environment"
 	"github.com/pterodactyl/wings/remote"
 )
@@ -24,6 +25,11 @@ import (
 // a bootable state. This ensures that unexpected container deletion while Wings
 // is running does not result in the server becoming un-bootable.
 func (e *Environment) OnBeforeStart(ctx context.Context) error {
+	if e.reusable(ctx) {
+		e.log().Info("environment/docker: container matches the current configuration, reusing it")
+		return nil
+	}
+
 	// Always destroy and re-create the server container to ensure that synced data from the Panel is used.
 	if err := e.client.ContainerRemove(ctx, e.Id, container.RemoveOptions{RemoveVolumes: true}); err != nil {
 		if !cerrdefs.IsNotFound(err) {
@@ -122,6 +128,9 @@ func (e *Environment) Start(ctx context.Context) error {
 	}
 
 	if err := e.client.ContainerStart(actx, e.Id, container.StartOptions{}); err != nil {
+		// A container whose start failed (port in use, mount missing) can come up later without its network setup; never let a
+		// retry reuse it. Without reuse the next start removes and re-creates it anyway.
+		_ = e.client.ContainerRemove(context.Background(), e.Id, container.RemoveOptions{Force: true, RemoveVolumes: true})
 		return errors.WrapIf(err, "environment/docker: failed to start container")
 	}
 
@@ -148,6 +157,11 @@ func (e *Environment) Stop(ctx context.Context) error {
 	// it is and continue through to the stop handling for the process.
 	if e.st.Load() != environment.ProcessOfflineState {
 		e.SetState(environment.ProcessStoppingState)
+	}
+
+	// A restored snapshot container is stopped with SIGTERM (forwarded to the JVM by its entrypoint).
+	if config.Get().Docker.Snapshot.Active() && e.isRestoreContainer(ctx) {
+		return e.SignalContainer(ctx, "SIGTERM")
 	}
 
 	// Handle signal based actions

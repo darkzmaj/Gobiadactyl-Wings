@@ -3,10 +3,15 @@ package docker
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"emperror.dev/errors"
@@ -217,6 +222,39 @@ func (e *Environment) Create() error {
 		return errors.WithStackIf(err)
 	}
 
+	conf, hostConf, err := e.containerSpec(ctx)
+	if err != nil {
+		return err
+	}
+	conf.Labels[specLabel] = specHash(conf, hostConf)
+
+	if _, err := e.client.ContainerCreate(ctx, conf, hostConf, nil, nil, e.Id); err != nil {
+		return errors.Wrap(err, "environment/docker: failed to create container")
+	}
+
+	return nil
+}
+
+// specLabel records the hash of the configuration a container was created from, so a later start can tell
+// whether the container still matches what the Panel asks for (see reusable).
+const specLabel = "gobia.spec"
+
+func specHash(conf *container.Config, hostConf *container.HostConfig) string {
+	// The Panel's environment variables are collected from a map, so their order differs on every sync
+	// while their meaning does not: hash them sorted.
+	c := *conf
+	c.Env = slices.Sorted(slices.Values(conf.Env))
+	b, _ := json.Marshal(struct {
+		C *container.Config
+		H *container.HostConfig
+	}{&c, hostConf})
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// containerSpec builds the exact configuration a new container for this server is created with. Create and the
+// reuse check both use it, so they always agree on what "unchanged" means.
+func (e *Environment) containerSpec(ctx context.Context) (*container.Config, *container.HostConfig, error) {
 	cfg := config.Get()
 	a := e.Configuration.Allocations()
 	evs := e.Configuration.EnvironmentVariables()
@@ -267,7 +305,7 @@ func (e *Environment) Create() error {
 
 		if _, err := e.client.NetworkInspect(ctx, networkName, network.InspectOptions{}); err != nil {
 			if !cerrdefs.IsNotFound(err) {
-				return err
+				return nil, nil, err
 			}
 
 			enableIPv6 := false
@@ -284,7 +322,7 @@ func (e *Environment) Create() error {
 					"com.docker.network.host_ipv4":             a.DefaultMapping.Ip,
 				},
 			}); err != nil {
-				return err
+				return nil, nil, err
 			}
 		}
 	}
@@ -324,11 +362,45 @@ func (e *Environment) Create() error {
 		UsernsMode:  container.UsernsMode(cfg.Docker.UsernsMode),
 	}
 
-	if _, err := e.client.ContainerCreate(ctx, conf, hostConf, nil, nil, e.Id); err != nil {
-		return errors.Wrap(err, "environment/docker: failed to create container")
+	if rp := e.currentRestorePlan(); rp != nil {
+		fb, err := e.fallbackCommand(ctx, conf.Image)
+		if err != nil {
+			return nil, nil, fmt.Errorf("snapshot: cannot determine the fallback start command: %w", err)
+		}
+		if err := applyRestore(conf, hostConf, rp, a.DefaultMapping.Port, fb); err != nil {
+			return nil, nil, err
+		}
 	}
+	return conf, hostConf, nil
+}
 
-	return nil
+// reusable reports whether the existing container for this server was created from exactly the configuration
+// the Panel currently asks for and from the image the engine currently has under that name. Only then is
+// removing and re-creating it pointless: the new container would be identical. Anything else (including any
+// error while checking) answers false and the stock remove-and-create path runs.
+func (e *Environment) reusable(ctx context.Context) bool {
+	if !config.Get().Docker.ReuseContainers || e.Configuration.Allocations().ForceOutgoingIP {
+		return false
+	}
+	local := strings.HasPrefix(e.meta.Image, "~")
+	// Reuse skips the create path's image pull, so it requires a pull policy that skips pulls too, and a
+	// "periodic" image whose refresh interval has elapsed falls through to the create path to be pulled.
+	if !local && !e.imageCurrent(e.meta.Image) {
+		return false
+	}
+	c, err := e.ContainerInspect(ctx)
+	if err != nil || c.State == nil || c.State.Running || c.Config == nil {
+		return false
+	}
+	conf, hostConf, err := e.containerSpec(ctx)
+	if err != nil || c.Config.Labels[specLabel] != specHash(conf, hostConf) {
+		return false
+	}
+	if local {
+		return true
+	}
+	img, err := e.client.ImageInspect(ctx, conf.Image)
+	return err == nil && img.ID == c.Image
 }
 
 // Destroy will remove the Docker container from the server. If the container
@@ -422,6 +494,10 @@ func (e *Environment) Readlog(lines int) ([]string, error) {
 // of that. I'd imagine in a lot of cases an outage shouldn't affect users too
 // badly. It'll at least keep existing servers working correctly if anything.
 func (e *Environment) ensureImageExists(img string) error {
+	if e.imageCurrent(img) {
+		return nil
+	}
+
 	e.Events().Publish(environment.DockerImagePullStarted, "")
 	defer e.Events().Publish(environment.DockerImagePullCompleted, "")
 
@@ -476,6 +552,11 @@ func (e *Environment) ensureImageExists(img string) error {
 
 				// Okay, we found a matching container image, in that case just go ahead and return
 				// from this function, since there is nothing else we need to do here.
+				// With the "periodic" policy a locally built image (no registry behind it) would otherwise retry its doomed pull,
+				// about 0.8 s of registry round trip, on every single start: count the attempt like a pull.
+				if config.Get().Docker.ImagePullPolicy == "periodic" {
+					imagePulledAt.Store(img, time.Now())
+				}
 				return nil
 			}
 		}
@@ -503,8 +584,42 @@ func (e *Environment) ensureImageExists(img string) error {
 	}
 
 	log.WithField("image", img).Debug("completed docker image pull")
+	imagePulledAt.Store(img, time.Now())
 
 	return nil
+}
+
+// imagePulledAt remembers when each image was last pulled by this process, for the "periodic" pull policy.
+var imagePulledAt sync.Map
+
+// imageCurrent reports whether the registry round trip of ensureImageExists can be skipped under the
+// configured docker.image_pull_policy. "always" (the default) preserves the upstream behaviour of
+// pulling before every container creation; "if-not-present" only pulls images the engine does not have;
+// "periodic" also re-pulls once docker.image_refresh_minutes have passed since this process last did.
+func (e *Environment) imageCurrent(img string) bool {
+	cfg := config.Get().Docker
+	if cfg.ImagePullPolicy == "" || cfg.ImagePullPolicy == "always" || strings.HasPrefix(img, "~") {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	inspect, err := e.client.ImageInspect(ctx, img)
+	if err != nil {
+		return false
+	}
+	if cfg.ImagePullPolicy == "if-not-present" {
+		return true
+	}
+	return imageFresh(img, inspect.Metadata.LastTagTime, time.Now(), time.Duration(cfg.ImageRefreshMinutes)*time.Minute)
+}
+
+// imageFresh: the last pull by this process, or else the engine's last local tag time of the image (a pull
+// re-tags it), so the first start after a Wings restart or update does not pay a registry round trip.
+func imageFresh(img string, lastTag, now time.Time, interval time.Duration) bool {
+	if t, ok := imagePulledAt.Load(img); ok {
+		return now.Sub(t.(time.Time)) < interval
+	}
+	return !lastTag.IsZero() && now.Sub(lastTag) < interval
 }
 
 func (e *Environment) convertMounts() []mount.Mount {

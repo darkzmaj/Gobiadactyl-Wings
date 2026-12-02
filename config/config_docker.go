@@ -105,6 +105,20 @@ type DockerConfiguration struct {
 
 	UsePerformantInspect bool `default:"true" json:"use_performant_inspect" yaml:"use_performant_inspect"`
 
+	// ImagePullPolicy controls the registry round trip made before every container creation.
+	// "always" matches upstream, "if-not-present" only pulls images the engine lacks and
+	// "periodic" (Gobia default since 2.1) additionally re-pulls every ImageRefreshMinutes so mutable tags still update.
+	ImagePullPolicy     string `default:"periodic" json:"image_pull_policy" yaml:"image_pull_policy"`
+	ImageRefreshMinutes int64  `default:"60" json:"image_refresh_minutes" yaml:"image_refresh_minutes"`
+
+	// ReuseContainers keeps a stopped server container and starts it again when it was created from exactly
+	// the configuration the Panel currently asks for and the same image, instead of removing and re-creating
+	// it on every start (Gobia default since 2.1). It needs ImagePullPolicy other than "always".
+	ReuseContainers bool `default:"true" json:"reuse_containers" yaml:"reuse_containers"`
+
+	// Snapshot configures the experimental CRIU snapshot restore feature (disabled by default).
+	Snapshot SnapshotConfiguration `json:"snapshot" yaml:"snapshot"`
+
 	// Sets the user namespace mode for the container when user namespace remapping option is
 	// enabled.
 	//
